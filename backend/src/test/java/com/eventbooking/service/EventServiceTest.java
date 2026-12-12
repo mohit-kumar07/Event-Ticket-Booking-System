@@ -38,7 +38,7 @@ class EventServiceTest {
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
-        eventService = new EventService();
+        eventService = new EventService(eventRepository, clock);
     }
 
     @Test

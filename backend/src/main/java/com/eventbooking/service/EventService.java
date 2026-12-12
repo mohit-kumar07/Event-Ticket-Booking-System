@@ -2,8 +2,15 @@ package com.eventbooking.service;
 
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
+import com.eventbooking.entity.Event;
+import com.eventbooking.exception.ConflictException;
+import com.eventbooking.exception.ResourceNotFoundException;
+import com.eventbooking.repository.EventRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -12,19 +19,81 @@ import java.util.List;
 @Service
 public class EventService {
 
+    private final EventRepository eventRepository;
+    private final Clock clock;
+
+    public EventService(EventRepository eventRepository, Clock clock) {
+        this.eventRepository = eventRepository;
+        this.clock = clock;
+    }
+
+    @Transactional
     public EventResponse createEvent(EventRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        String normalizedCode = request.code().trim();
+        if (eventRepository.existsByCodeIgnoreCase(normalizedCode)) {
+            throw new ConflictException("An event with code '" + normalizedCode + "' already exists");
+        }
+
+        Event event = new Event(
+                normalizedCode,
+                request.name().trim(),
+                request.venue().trim(),
+                request.category(),
+                request.dateTime(),
+                request.price(),
+                request.seatsAvailable()
+        );
+        return toResponse(eventRepository.save(event));
     }
 
+    @Transactional(readOnly = true)
     public List<EventResponse> listUpcomingEvents() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        LocalDateTime now = LocalDateTime.now(clock);
+        return eventRepository.findByDateTimeAfterOrderByDateTimeAsc(now).stream()
+                .map(this::toResponse)
+                .toList();
     }
 
+    @Transactional
     public EventResponse updateEvent(Long id, EventRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Event event = findEventOrThrow(id);
+        String normalizedCode = request.code().trim();
+        if (eventRepository.existsByCodeIgnoreCaseAndIdNot(normalizedCode, id)) {
+            throw new ConflictException("An event with code '" + normalizedCode + "' already exists");
+        }
+
+        event.setCode(normalizedCode);
+        event.setName(request.name().trim());
+        event.setVenue(request.venue().trim());
+        event.setCategory(request.category());
+        event.setDateTime(request.dateTime());
+        event.setPrice(request.price());
+        event.setSeatsAvailable(request.seatsAvailable());
+
+        return toResponse(eventRepository.save(event));
     }
 
+    @Transactional
     public void deleteEvent(Long id) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Event event = findEventOrThrow(id);
+        eventRepository.delete(event);
+    }
+
+    private Event findEventOrThrow(Long id) {
+        return eventRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + id));
+    }
+
+    private EventResponse toResponse(Event event) {
+        return new EventResponse(
+                event.getId(),
+                event.getCode(),
+                event.getName(),
+                event.getVenue(),
+                event.getCategory(),
+                event.getDateTime(),
+                event.getPrice(),
+                event.getSeatsAvailable()
+        );
     }
 }
