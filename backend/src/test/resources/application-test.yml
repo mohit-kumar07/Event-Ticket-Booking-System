@@ -20,4 +20,4 @@ app:
     email: admin@test.com
     password: AdminPassword123!
   cors:
-    allowed-origins: http://localhost:5173
+    allowed-origins: http://localhost:5173,http://127.0.0.1:5173

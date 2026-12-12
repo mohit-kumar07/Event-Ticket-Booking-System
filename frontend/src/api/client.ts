@@ -39,14 +39,22 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
 
   if (!response.ok) {
     const errBody = data as ApiErrorBody | null;
     const fieldMsg = errBody?.fieldErrors
       ? Object.values(errBody.fieldErrors).join(", ")
       : "";
-    const message = fieldMsg || errBody?.message || `Request failed (${response.status})`;
+    const message =
+      fieldMsg || errBody?.message || (text && !data ? text : `Request failed (${response.status})`);
     throw new ApiError(message, response.status, errBody?.fieldErrors);
   }
 
