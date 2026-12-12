@@ -88,7 +88,12 @@ public class EventService {
 
     @Transactional
     public EventResponse addSeats(Long id, AddSeatsRequest request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        if (request == null || request.seats() == null || request.seats() < 1) {
+            throw new IllegalArgumentException("Seats must be a whole number >= 1");
+        }
+        Event event = findEventOrThrow(id);
+        event.setSeatsAvailable(event.getSeatsAvailable() + request.seats());
+        return EventResponse.from(eventRepository.save(event));
     }
 
     private void applyRequest(Event event, String normalizedCode, EventRequest request) {
