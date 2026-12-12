@@ -1,0 +1,207 @@
+package com.eventbooking.controller;
+
+import com.eventbooking.entity.Event;
+import com.eventbooking.entity.EventCategory;
+import com.eventbooking.repository.EventRepository;
+import com.eventbooking.repository.UserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class EventControllerIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private EventRepository eventRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    private String adminToken;
+    private String userToken;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        eventRepository.deleteAll();
+        userRepository.findAll().stream()
+                .filter(u -> !u.getEmail().equalsIgnoreCase("admin@test.com"))
+                .forEach(userRepository::delete);
+
+        adminToken = login("admin@test.com", "AdminPassword123!");
+        userToken = registerAndGetToken("Regular User", "user@example.com", "password123");
+    }
+
+    @Test
+    void unauthenticatedRequestsReturn401() throws Exception {
+        mockMvc.perform(get("/api/events"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void normalUserCannotCreateUpdateOrDeleteEvents() throws Exception {
+        String payload = eventPayload("EVT-1", "Concert", "Stadium", "concert",
+                LocalDateTime.now().plusDays(5), "99.00", 100);
+
+        mockMvc.perform(post("/api/events")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        Event saved = eventRepository.save(new Event(
+                "EVT-EXIST", "Existing", "Hall", EventCategory.CONCERT,
+                LocalDateTime.now().plusDays(2), new BigDecimal("50.00"), 30));
+
+        mockMvc.perform(put("/api/events/" + saved.getId())
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/events/" + saved.getId())
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCanCreateUpdateAndDeleteEventAndDuplicateCodeIsRejected() throws Exception {
+        String payload = eventPayload("LIVE-01", "Jazz Night", "Blue Note", "concert",
+                LocalDateTime.now().plusDays(10), "75.00", 150);
+
+        MvcResult createResult = mockMvc.perform(post("/api/events")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("LIVE-01"))
+                .andExpect(jsonPath("$.category").value("concert"))
+                .andReturn();
+
+        long eventId = objectMapper.readTree(createResult.getResponse().getContentAsString()).get("id").asLong();
+
+        // Duplicate code rejected with 409
+        mockMvc.perform(post("/api/events")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        // Create second event to test duplicate code on update
+        String secondPayload = eventPayload("LIVE-02", "Tech Conf", "Center", "conference",
+                LocalDateTime.now().plusDays(12), "120.00", 200);
+        mockMvc.perform(post("/api/events")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(secondPayload))
+                .andExpect(status().isCreated());
+
+        // Updating event 1 with event 2's code fails with 409
+        String conflictingUpdate = eventPayload("LIVE-02", "Jazz Updated", "Blue Note", "concert",
+                LocalDateTime.now().plusDays(11), "85.00", 160);
+        mockMvc.perform(put("/api/events/" + eventId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(conflictingUpdate))
+                .andExpect(status().isConflict());
+
+        // Updating event 1 with its own code succeeds
+        String validUpdate = eventPayload("LIVE-01", "Jazz Updated", "Main Hall", "concert",
+                LocalDateTime.now().plusDays(11), "85.00", 160);
+        mockMvc.perform(put("/api/events/" + eventId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validUpdate))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Jazz Updated"))
+                .andExpect(jsonPath("$.venue").value("Main Hall"));
+
+        // Delete event
+        mockMvc.perform(delete("/api/events/" + eventId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // Deleting again returns 404
+        mockMvc.perform(delete("/api/events/" + eventId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listUpcomingEventsExcludesPastEvents() throws Exception {
+        eventRepository.save(new Event(
+                "PAST-01", "Past Show", "Old Hall", EventCategory.THEATRE,
+                LocalDateTime.now().minusDays(2), new BigDecimal("25.00"), 40));
+        eventRepository.save(new Event(
+                "FUT-01", "Future Match", "National Stadium", EventCategory.SPORTS,
+                LocalDateTime.now().plusDays(3), new BigDecimal("60.00"), 500));
+
+        mockMvc.perform(get("/api/events")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].code").value("FUT-01"));
+    }
+
+    private String login(String email, String password) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("email", email, "password", password));
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+        return json.get("token").asText();
+    }
+
+    private String registerAndGetToken(String name, String email, String password) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("name", name, "email", email, "password", password));
+        MvcResult result = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+        return json.get("token").asText();
+    }
+
+    private String eventPayload(
+            String code, String name, String venue, String category,
+            LocalDateTime dateTime, String price, int seatsAvailable) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "code", code,
+                "name", name,
+                "venue", venue,
+                "category", category,
+                "dateTime", dateTime.toString(),
+                "price", new BigDecimal(price),
+                "seatsAvailable", seatsAvailable
+        ));
+    }
+}
