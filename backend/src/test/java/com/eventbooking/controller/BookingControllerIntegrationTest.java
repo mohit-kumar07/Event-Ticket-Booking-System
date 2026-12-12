@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -138,6 +139,36 @@ class BookingControllerIntegrationTest {
                 .andExpect(status().isConflict());
 
         assertThat(eventRepository.findById(past.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(10);
+    }
+
+    @Test
+    void getMyBookingsReturnsOnlyCurrentUsersBookings() throws Exception {
+        String otherUserToken = registerAndGetToken("Bob", "bob@example.com", "password123");
+        Event event = eventRepository.save(new Event(
+                "ME-1", "Comedy Night", "Laugh Club", EventCategory.THEATRE,
+                LocalDateTime.now().plusDays(4), new BigDecimal("35.00"), 30));
+
+        mockMvc.perform(post("/api/events/" + event.getId() + "/book")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 2}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/events/" + event.getId() + "/book")
+                        .header("Authorization", "Bearer " + otherUserToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 1}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/bookings/me")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].eventCode").value("ME-1"))
+                .andExpect(jsonPath("$[0].tickets").value(2));
+
+        mockMvc.perform(get("/api/bookings/me"))
+                .andExpect(status().isUnauthorized());
     }
 
     private String login(String email, String password) throws Exception {

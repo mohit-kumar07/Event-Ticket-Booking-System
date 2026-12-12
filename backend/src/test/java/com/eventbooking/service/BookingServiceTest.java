@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -135,5 +136,27 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> bookingService.bookTickets(999L, "alice@example.com", new BookTicketsRequest(1)))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getMyBookingsReturnsLoggedInUsersBookings() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        user.setId(1L);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 10);
+        event.setId(2L);
+        Booking booking = new Booking(user, event, 2, new BigDecimal("100.00"),
+                LocalDateTime.now(clock), BookingStatus.CONFIRMED);
+        booking.setId(11L);
+
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(bookingRepository.findByUserIdOrderByBookedAtDesc(1L)).thenReturn(List.of(booking));
+
+        List<BookingResponse> responses = bookingService.getMyBookings("alice@example.com");
+
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).id()).isEqualTo(11L);
+        assertThat(responses.get(0).totalPrice()).isEqualByComparingTo("100.00");
     }
 }

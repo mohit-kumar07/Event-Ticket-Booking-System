@@ -10,6 +10,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api")
 public class BookingController {
@@ -27,5 +29,10 @@ public class BookingController {
             @Valid @RequestBody BookTicketsRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(bookingService.bookTickets(id, principal.getUsername(), request));
+    }
+
+    @GetMapping("/bookings/me")
+    public ResponseEntity<List<BookingResponse>> getMyBookings(@AuthenticationPrincipal UserDetails principal) {
+        return ResponseEntity.ok(bookingService.getMyBookings(principal.getUsername()));
     }
 }

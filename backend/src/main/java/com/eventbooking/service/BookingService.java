@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Application service managing transactional ticket bookings and cancellations.
@@ -57,6 +58,11 @@ public class BookingService {
 
         Booking booking = new Booking(user, event, tickets, totalPrice, now, BookingStatus.CONFIRMED);
         return BookingResponse.from(bookingRepository.save(booking));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getMyBookings(String userEmail) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     private int validateTicketCount(BookTicketsRequest request) {
