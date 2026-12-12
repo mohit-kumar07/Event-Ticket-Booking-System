@@ -8,6 +8,7 @@ import com.eventbooking.entity.Event;
 import com.eventbooking.entity.EventCategory;
 import com.eventbooking.exception.ConflictException;
 import com.eventbooking.exception.ResourceNotFoundException;
+import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@ class EventServiceTest {
 
     @Mock
     private EventRepository eventRepository;
+
+    @Mock
+    private BookingRepository bookingRepository;
 
     private Clock clock;
     private EventService eventService;
@@ -182,6 +186,22 @@ class EventServiceTest {
 
         assertThatThrownBy(() -> eventService.deleteEvent(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteEventRejectsWhenBookingsExist() {
+        Event existing = new Event(
+                "EVT-1", "Show", "Hall", EventCategory.CONCERT,
+                LocalDateTime.of(2026, 12, 25, 19, 0), new BigDecimal("30.00"), 50);
+        existing.setId(4L);
+        when(eventRepository.findById(4L)).thenReturn(Optional.of(existing));
+        when(bookingRepository.existsByEventId(4L)).thenReturn(true);
+
+        assertThatThrownBy(() -> eventService.deleteEvent(4L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("existing bookings");
+
+        verify(eventRepository, never()).delete(any(Event.class));
     }
 
     @Test

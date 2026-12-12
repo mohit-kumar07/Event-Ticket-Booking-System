@@ -262,6 +262,24 @@ class EventControllerIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void deleteEventWithExistingBookingsReturns409() throws Exception {
+        Event saved = eventRepository.save(new Event(
+                "DEL-BOOKED", "Booked Show", "Arena", EventCategory.CONCERT,
+                LocalDateTime.now().plusDays(4), new BigDecimal("40.00"), 20));
+
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/book")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 2}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/api/events/" + saved.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
     private String login(String email, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("email", email, "password", password));
         MvcResult result = mockMvc.perform(post("/api/auth/login")
