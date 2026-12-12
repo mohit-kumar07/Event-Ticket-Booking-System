@@ -7,6 +7,7 @@ import com.eventbooking.dto.EventSearchCriteria;
 import com.eventbooking.entity.Event;
 import com.eventbooking.exception.ConflictException;
 import com.eventbooking.exception.ResourceNotFoundException;
+import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
 import com.eventbooking.repository.EventSpecifications;
 import org.springframework.data.domain.Sort;
@@ -24,10 +25,12 @@ import java.util.List;
 public class EventService {
 
     private final EventRepository eventRepository;
+    private final BookingRepository bookingRepository;
     private final Clock clock;
 
-    public EventService(EventRepository eventRepository, Clock clock) {
+    public EventService(EventRepository eventRepository, BookingRepository bookingRepository, Clock clock) {
         this.eventRepository = eventRepository;
+        this.bookingRepository = bookingRepository;
         this.clock = clock;
     }
 
@@ -83,6 +86,9 @@ public class EventService {
     @Transactional
     public void deleteEvent(Long id) {
         Event event = findEventOrThrow(id);
+        if (bookingRepository.existsByEventId(id)) {
+            throw new ConflictException("Cannot delete an event that has existing bookings");
+        }
         eventRepository.delete(event);
     }
 
