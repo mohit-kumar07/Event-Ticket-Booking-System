@@ -45,7 +45,7 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
-        bookingService = new BookingService();
+        bookingService = new BookingService(bookingRepository, eventRepository, userRepository, clock);
     }
 
     @Test
