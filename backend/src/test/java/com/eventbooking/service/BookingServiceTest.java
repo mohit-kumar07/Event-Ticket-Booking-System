@@ -1,0 +1,139 @@
+package com.eventbooking.service;
+
+import com.eventbooking.dto.BookTicketsRequest;
+import com.eventbooking.dto.BookingResponse;
+import com.eventbooking.entity.*;
+import com.eventbooking.exception.ConflictException;
+import com.eventbooking.exception.ResourceNotFoundException;
+import com.eventbooking.repository.BookingRepository;
+import com.eventbooking.repository.EventRepository;
+import com.eventbooking.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class BookingServiceTest {
+
+    @Mock
+    private BookingRepository bookingRepository;
+
+    @Mock
+    private EventRepository eventRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    private Clock clock;
+    private BookingService bookingService;
+
+    @BeforeEach
+    void setUp() {
+        clock = Clock.fixed(Instant.parse("2026-12-12T10:00:00Z"), ZoneOffset.UTC);
+        bookingService = new BookingService();
+    }
+
+    @Test
+    void bookTicketsCreatesConfirmedBookingAndDecrementsSeats() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        user.setId(1L);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 10);
+        event.setId(2L);
+
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(event));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(100L);
+            return b;
+        });
+
+        BookingResponse response = bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(3));
+
+        assertThat(response.id()).isEqualTo(100L);
+        assertThat(response.tickets()).isEqualTo(3);
+        assertThat(response.totalPrice()).isEqualByComparingTo("150.00");
+        assertThat(response.status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(response.bookedAt()).isEqualTo(LocalDateTime.now(clock));
+        assertThat(event.getSeatsAvailable()).isEqualTo(7);
+
+        ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(captor.capture());
+        assertThat(captor.getValue().getUser()).isSameAs(user);
+        assertThat(captor.getValue().getEvent()).isSameAs(event);
+    }
+
+    @Test
+    void bookTicketsRejectsTicketCountLessThanOneWithoutChangingSeats() {
+        assertThatThrownBy(() -> bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(0)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(">= 1");
+
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void bookTicketsRejectsInsufficientSeatsWithoutChangingSeats() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 2);
+        event.setId(2L);
+
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(event));
+
+        assertThatThrownBy(() -> bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(5)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("seats");
+
+        assertThat(event.getSeatsAvailable()).isEqualTo(2);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void bookTicketsRejectsPastEventWithoutChangingSeats() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event pastEvent = new Event(
+                "PAST-1", "Past Show", "Hall A", EventCategory.CONCERT,
+                LocalDateTime.of(2026, 12, 12, 9, 0), new BigDecimal("50.00"), 10);
+        pastEvent.setId(2L);
+
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(pastEvent));
+
+        assertThatThrownBy(() -> bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(2)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("past");
+
+        assertThat(pastEvent.getSeatsAvailable()).isEqualTo(10);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void bookTicketsThrowsNotFoundWhenEventMissing() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(eventRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingService.bookTickets(999L, "alice@example.com", new BookTicketsRequest(1)))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+}

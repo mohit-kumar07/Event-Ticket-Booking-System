@@ -2,6 +2,7 @@ package com.eventbooking.controller;
 
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.EventCategory;
+import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
 import com.eventbooking.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -36,6 +37,9 @@ class EventControllerIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private BookingRepository bookingRepository;
+
+    @Autowired
     private EventRepository eventRepository;
 
     @Autowired
@@ -46,6 +50,7 @@ class EventControllerIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        bookingRepository.deleteAll();
         eventRepository.deleteAll();
         userRepository.findAll().stream()
                 .filter(u -> !u.getEmail().equalsIgnoreCase("admin@test.com"))
