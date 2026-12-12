@@ -1,7 +1,10 @@
 package com.eventbooking.controller;
 
+import com.eventbooking.entity.Booking;
+import com.eventbooking.entity.BookingStatus;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.EventCategory;
+import com.eventbooking.entity.User;
 import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
 import com.eventbooking.repository.UserRepository;
@@ -169,6 +172,62 @@ class BookingControllerIntegrationTest {
 
         mockMvc.perform(get("/api/bookings/me"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cancelBookingEnforcesOwnerBeforeStartAndIdempotency() throws Exception {
+        String otherUserToken = registerAndGetToken("Bob", "bob@example.com", "password123");
+        Event futureEvent = eventRepository.save(new Event(
+                "CAN-1", "Opera Night", "Royal Theatre", EventCategory.THEATRE,
+                LocalDateTime.now().plusDays(5), new BigDecimal("100.00"), 10));
+
+        MvcResult bookResult = mockMvc.perform(post("/api/events/" + futureEvent.getId() + "/book")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 4}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long bookingId = objectMapper.readTree(bookResult.getResponse().getContentAsString()).get("id").asLong();
+        assertThat(eventRepository.findById(futureEvent.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(6);
+
+        // Non-owner gets 403
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + otherUserToken))
+                .andExpect(status().isForbidden());
+
+        // Owner cancels -> 200, status CANCELLED, seats restored to 10
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertThat(eventRepository.findById(futureEvent.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(10);
+
+        // Second cancel -> 409, seats stay 10
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isConflict());
+
+        assertThat(eventRepository.findById(futureEvent.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(10);
+
+        // Booking for already started event cannot be cancelled -> 409
+        Event startedEvent = eventRepository.save(new Event(
+                "CAN-PAST", "Started Match", "Arena", EventCategory.SPORTS,
+                LocalDateTime.now().minusMinutes(10), new BigDecimal("50.00"), 20));
+        User alice = userRepository.findByEmailIgnoreCase("alice@example.com").orElseThrow();
+        Booking startedBooking = bookingRepository.save(new Booking(
+                alice, startedEvent, 2, new BigDecimal("100.00"),
+                LocalDateTime.now().minusDays(1), BookingStatus.CONFIRMED));
+
+        mockMvc.perform(post("/api/bookings/" + startedBooking.getId() + "/cancel")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isConflict());
+
+        // Missing booking -> 404
+        mockMvc.perform(post("/api/bookings/99999/cancel")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isNotFound());
     }
 
     private String login(String email, String password) throws Exception {

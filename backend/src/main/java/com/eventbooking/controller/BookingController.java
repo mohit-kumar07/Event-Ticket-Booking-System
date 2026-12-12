@@ -35,4 +35,11 @@ public class BookingController {
     public ResponseEntity<List<BookingResponse>> getMyBookings(@AuthenticationPrincipal UserDetails principal) {
         return ResponseEntity.ok(bookingService.getMyBookings(principal.getUsername()));
     }
+
+    @PostMapping("/bookings/{id}/cancel")
+    public ResponseEntity<BookingResponse> cancelBooking(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal) {
+        return ResponseEntity.ok(bookingService.cancelBooking(id, principal.getUsername()));
+    }
 }

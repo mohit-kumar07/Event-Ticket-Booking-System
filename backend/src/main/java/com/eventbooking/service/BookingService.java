@@ -68,6 +68,11 @@ public class BookingService {
                 .toList();
     }
 
+    @Transactional
+    public BookingResponse cancelBooking(Long bookingId, String userEmail) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
     private int validateTicketCount(BookTicketsRequest request) {
         if (request == null || request.tickets() == null || request.tickets() < 1) {
             throw new IllegalArgumentException("Ticket count must be a whole number >= 1");

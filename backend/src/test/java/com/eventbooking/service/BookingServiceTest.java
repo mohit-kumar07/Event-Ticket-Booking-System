@@ -4,6 +4,7 @@ import com.eventbooking.dto.BookTicketsRequest;
 import com.eventbooking.dto.BookingResponse;
 import com.eventbooking.entity.*;
 import com.eventbooking.exception.ConflictException;
+import com.eventbooking.exception.ForbiddenException;
 import com.eventbooking.exception.ResourceNotFoundException;
 import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
@@ -158,5 +159,82 @@ class BookingServiceTest {
         assertThat(responses).hasSize(1);
         assertThat(responses.get(0).id()).isEqualTo(11L);
         assertThat(responses.get(0).totalPrice()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void cancelBookingSetsCancelledAndRestoresSeatsForOwnerBeforeEventStarts() {
+        User owner = new User("Alice", "alice@example.com", "hash", Role.USER);
+        owner.setId(1L);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 7);
+        event.setId(2L);
+        Booking booking = new Booking(owner, event, 3, new BigDecimal("150.00"),
+                LocalDateTime.of(2026, 12, 12, 9, 0), BookingStatus.CONFIRMED);
+        booking.setId(15L);
+
+        when(bookingRepository.findWithDetailsById(15L)).thenReturn(Optional.of(booking));
+        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(event));
+        when(bookingRepository.save(booking)).thenReturn(booking);
+
+        BookingResponse response = bookingService.cancelBooking(15L, "alice@example.com");
+
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(event.getSeatsAvailable()).isEqualTo(10);
+    }
+
+    @Test
+    void cancelBookingRejectsNonOwnerWithForbidden() {
+        User owner = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 7);
+        Booking booking = new Booking(owner, event, 3, new BigDecimal("150.00"),
+                LocalDateTime.of(2026, 12, 12, 9, 0), BookingStatus.CONFIRMED);
+        booking.setId(15L);
+
+        when(bookingRepository.findWithDetailsById(15L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(15L, "bob@example.com"))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(event.getSeatsAvailable()).isEqualTo(7);
+    }
+
+    @Test
+    void cancelBookingRejectsAlreadyCancelledBooking() {
+        User owner = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 10);
+        Booking booking = new Booking(owner, event, 3, new BigDecimal("150.00"),
+                LocalDateTime.of(2026, 12, 12, 9, 0), BookingStatus.CANCELLED);
+        booking.setId(15L);
+
+        when(bookingRepository.findWithDetailsById(15L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(15L, "alice@example.com"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("already cancelled");
+        assertThat(event.getSeatsAvailable()).isEqualTo(10);
+    }
+
+    @Test
+    void cancelBookingRejectsAfterEventHasStarted() {
+        User owner = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event startedEvent = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 12, 10, 0), new BigDecimal("50.00"), 7);
+        Booking booking = new Booking(owner, startedEvent, 3, new BigDecimal("150.00"),
+                LocalDateTime.of(2026, 12, 11, 9, 0), BookingStatus.CONFIRMED);
+        booking.setId(15L);
+
+        when(bookingRepository.findWithDetailsById(15L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(15L, "alice@example.com"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("started");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(startedEvent.getSeatsAvailable()).isEqualTo(7);
     }
 }
