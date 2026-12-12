@@ -7,6 +7,8 @@ import com.eventbooking.entity.Event;
 import com.eventbooking.exception.ConflictException;
 import com.eventbooking.exception.ResourceNotFoundException;
 import com.eventbooking.repository.EventRepository;
+import com.eventbooking.repository.EventSpecifications;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,7 +59,12 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public List<EventResponse> searchEvents(EventSearchCriteria criteria) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return eventRepository.findAll(
+                        EventSpecifications.withCriteria(criteria),
+                        Sort.by(Sort.Direction.ASC, "dateTime"))
+                .stream()
+                .map(EventResponse::from)
+                .toList();
     }
 
     @Transactional
