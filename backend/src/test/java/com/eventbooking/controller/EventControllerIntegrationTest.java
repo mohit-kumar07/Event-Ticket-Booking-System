@@ -215,6 +215,48 @@ class EventControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void addSeatsRequiresAdminAndWholePositiveInteger() throws Exception {
+        Event saved = eventRepository.save(new Event(
+                "SEATS-1", "Seat Show", "Arena", EventCategory.CONCERT,
+                LocalDateTime.now().plusDays(4), new BigDecimal("55.00"), 20));
+
+        // Normal user gets 403
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 10}"))
+                .andExpect(status().isForbidden());
+
+        // Zero or fractional seats rejected with 400
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 0}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 2.5}"))
+                .andExpect(status().isBadRequest());
+
+        // Admin adds 50 seats -> 70
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 50}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seatsAvailable").value(70));
+
+        // Missing event returns 404
+        mockMvc.perform(post("/api/events/99999/add-seats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 10}"))
+                .andExpect(status().isNotFound());
+    }
+
     private String login(String email, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("email", email, "password", password));
         MvcResult result = mockMvc.perform(post("/api/auth/login")

@@ -1,5 +1,6 @@
 package com.eventbooking.controller;
 
+import com.eventbooking.dto.AddSeatsRequest;
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
 import com.eventbooking.dto.EventSearchCriteria;
@@ -61,5 +62,13 @@ public class EventController {
     public ResponseEntity<Void> deleteEvent(@PathVariable Long id) {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/add-seats")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<EventResponse> addSeats(
+            @PathVariable Long id,
+            @Valid @RequestBody AddSeatsRequest request) {
+        return ResponseEntity.ok(eventService.addSeats(id, request));
     }
 }

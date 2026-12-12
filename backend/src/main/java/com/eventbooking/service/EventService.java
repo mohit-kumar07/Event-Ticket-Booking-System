@@ -1,5 +1,6 @@
 package com.eventbooking.service;
 
+import com.eventbooking.dto.AddSeatsRequest;
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
 import com.eventbooking.dto.EventSearchCriteria;
@@ -83,6 +84,11 @@ public class EventService {
     public void deleteEvent(Long id) {
         Event event = findEventOrThrow(id);
         eventRepository.delete(event);
+    }
+
+    @Transactional
+    public EventResponse addSeats(Long id, AddSeatsRequest request) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     private void applyRequest(Event event, String normalizedCode, EventRequest request) {

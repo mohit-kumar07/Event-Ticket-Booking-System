@@ -1,5 +1,6 @@
 package com.eventbooking.service;
 
+import com.eventbooking.dto.AddSeatsRequest;
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
 import com.eventbooking.dto.EventSearchCriteria;
@@ -207,5 +208,32 @@ class EventServiceTest {
         assertThat(results).hasSize(1);
         assertThat(results.get(0).code()).isEqualTo("ROCK-02");
         verify(eventRepository).findAll(any(Specification.class), eq(Sort.by(Sort.Direction.ASC, "dateTime")));
+    }
+
+    @Test
+    void addSeatsIncreasesAvailableSeats() {
+        Event event = new Event(
+                "SEAT-01",
+                "Seat Event",
+                "Hall",
+                EventCategory.CONCERT,
+                LocalDateTime.of(2026, 12, 22, 18, 0),
+                new BigDecimal("40.00"),
+                10
+        );
+        event.setId(3L);
+        when(eventRepository.findById(3L)).thenReturn(Optional.of(event));
+        when(eventRepository.save(event)).thenReturn(event);
+
+        EventResponse response = eventService.addSeats(3L, new AddSeatsRequest(50));
+
+        assertThat(response.seatsAvailable()).isEqualTo(60);
+    }
+
+    @Test
+    void addSeatsRejectsNonPositiveCount() {
+        assertThatThrownBy(() -> eventService.addSeats(3L, new AddSeatsRequest(0)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("whole number >= 1");
     }
 }
