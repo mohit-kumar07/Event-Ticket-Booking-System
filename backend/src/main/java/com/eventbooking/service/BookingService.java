@@ -62,7 +62,10 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<BookingResponse> getMyBookings(String userEmail) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        User user = findUserOrThrow(userEmail);
+        return bookingRepository.findByUserIdOrderByBookedAtDesc(user.getId()).stream()
+                .map(BookingResponse::from)
+                .toList();
     }
 
     private int validateTicketCount(BookTicketsRequest request) {
