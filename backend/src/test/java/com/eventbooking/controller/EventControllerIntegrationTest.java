@@ -169,6 +169,52 @@ class EventControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].code").value("FUT-01"));
     }
 
+    @Test
+    void searchEventsFiltersByNameVenueCategoryDateRangeAndPriceRange() throws Exception {
+        LocalDateTime day1 = LocalDateTime.now().plusDays(5).withHour(18).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime day2 = LocalDateTime.now().plusDays(10).withHour(19).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime day3 = LocalDateTime.now().plusDays(20).withHour(20).withMinute(0).withSecond(0).withNano(0);
+
+        eventRepository.save(new Event("SRCH-1", "Symphony Live", "Grand Hall", EventCategory.CONCERT, day1, new BigDecimal("50.00"), 100));
+        eventRepository.save(new Event("SRCH-2", "Java Conf", "Tech Center", EventCategory.CONFERENCE, day2, new BigDecimal("150.00"), 200));
+        eventRepository.save(new Event("SRCH-3", "Derby Match", "Grand Stadium", EventCategory.SPORTS, day3, new BigDecimal("80.00"), 300));
+
+        // Filter by name and venue
+        mockMvc.perform(get("/api/events/search")
+                        .header("Authorization", "Bearer " + userToken)
+                        .param("name", "symphony")
+                        .param("venue", "grand"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].code").value("SRCH-1"));
+
+        // Filter by category and price range
+        mockMvc.perform(get("/api/events/search")
+                        .header("Authorization", "Bearer " + userToken)
+                        .param("category", "conference")
+                        .param("minPrice", "100")
+                        .param("maxPrice", "200"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].code").value("SRCH-2"));
+
+        // Filter by date range (date-only strings)
+        mockMvc.perform(get("/api/events/search")
+                        .header("Authorization", "Bearer " + userToken)
+                        .param("dateFrom", day2.toLocalDate().toString())
+                        .param("dateTo", day3.toLocalDate().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].code").value("SRCH-2"))
+                .andExpect(jsonPath("$[1].code").value("SRCH-3"));
+
+        // Invalid category returns 400
+        mockMvc.perform(get("/api/events/search")
+                        .header("Authorization", "Bearer " + userToken)
+                        .param("category", "invalid"))
+                .andExpect(status().isBadRequest());
+    }
+
     private String login(String email, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("email", email, "password", password));
         MvcResult result = mockMvc.perform(post("/api/auth/login")

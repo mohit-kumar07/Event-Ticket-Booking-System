@@ -2,6 +2,7 @@ package com.eventbooking.service;
 
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
+import com.eventbooking.dto.EventSearchCriteria;
 import com.eventbooking.entity.Event;
 import com.eventbooking.exception.ConflictException;
 import com.eventbooking.exception.ResourceNotFoundException;
@@ -52,6 +53,11 @@ public class EventService {
         return eventRepository.findByDateTimeAfterOrderByDateTimeAsc(now).stream()
                 .map(EventResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventResponse> searchEvents(EventSearchCriteria criteria) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     @Transactional

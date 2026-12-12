@@ -2,6 +2,7 @@ package com.eventbooking.service;
 
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
+import com.eventbooking.dto.EventSearchCriteria;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.EventCategory;
 import com.eventbooking.exception.ConflictException;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -178,5 +181,31 @@ class EventServiceTest {
 
         assertThatThrownBy(() -> eventService.deleteEvent(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void searchEventsDelegatesSpecificationAndSortToRepository() {
+        Event event = new Event(
+                "ROCK-02",
+                "Indie Fest",
+                "City Park",
+                EventCategory.CONCERT,
+                LocalDateTime.of(2026, 12, 22, 18, 0),
+                new BigDecimal("40.00"),
+                100
+        );
+        event.setId(8L);
+        when(eventRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(event));
+
+        EventSearchCriteria criteria = new EventSearchCriteria(
+                "indie", "park", EventCategory.CONCERT, null, null,
+                new BigDecimal("20.00"), new BigDecimal("60.00"));
+
+        List<EventResponse> results = eventService.searchEvents(criteria);
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).code()).isEqualTo("ROCK-02");
+        verify(eventRepository).findAll(any(Specification.class), eq(Sort.by(Sort.Direction.ASC, "dateTime")));
     }
 }
