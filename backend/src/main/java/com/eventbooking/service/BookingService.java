@@ -48,8 +48,7 @@ public class BookingService {
         User user = findUserOrThrow(userEmail);
 
         // Pessimistic write lock guards against concurrent overselling inside the transaction.
-        Event event = eventRepository.findByIdForUpdate(eventId)
-                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+        Event event = lockEventOrThrow(eventId);
 
         LocalDateTime now = LocalDateTime.now(clock);
         validateBookable(event, tickets, now);
@@ -74,23 +73,10 @@ public class BookingService {
         Booking booking = bookingRepository.findWithDetailsById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
 
-        if (!booking.getUser().getEmail().equalsIgnoreCase(userEmail)) {
-            throw new ForbiddenException("Only the booking owner can cancel this booking");
-        }
-
-        if (booking.getStatus() == BookingStatus.CANCELLED) {
-            throw new ConflictException("Booking is already cancelled");
-        }
-
         LocalDateTime now = LocalDateTime.now(clock);
-        if (!booking.getEvent().getDateTime().isAfter(now)) {
-            throw new ConflictException("Cannot cancel a booking after the event has started");
-        }
+        validateCancellable(booking, userEmail, now);
 
-        Event event = eventRepository.findByIdForUpdate(booking.getEvent().getId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Event not found with id: " + booking.getEvent().getId()));
-
+        Event event = lockEventOrThrow(booking.getEvent().getId());
         booking.setStatus(BookingStatus.CANCELLED);
         event.setSeatsAvailable(event.getSeatsAvailable() + booking.getTickets());
         return BookingResponse.from(bookingRepository.save(booking));
@@ -111,6 +97,23 @@ public class BookingService {
             throw new ConflictException(
                     "Not enough seats available. Requested: " + tickets + ", available: " + event.getSeatsAvailable());
         }
+    }
+
+    private void validateCancellable(Booking booking, String userEmail, LocalDateTime now) {
+        if (!booking.getUser().getEmail().equalsIgnoreCase(userEmail)) {
+            throw new ForbiddenException("Only the booking owner can cancel this booking");
+        }
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new ConflictException("Booking is already cancelled");
+        }
+        if (!booking.getEvent().getDateTime().isAfter(now)) {
+            throw new ConflictException("Cannot cancel a booking after the event has started");
+        }
+    }
+
+    private Event lockEventOrThrow(Long eventId) {
+        return eventRepository.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
     }
 
     private User findUserOrThrow(String userEmail) {
