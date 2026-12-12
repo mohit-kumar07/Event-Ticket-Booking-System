@@ -7,6 +7,7 @@ import com.eventbooking.entity.BookingStatus;
 import com.eventbooking.entity.Event;
 import com.eventbooking.entity.User;
 import com.eventbooking.exception.ConflictException;
+import com.eventbooking.exception.ForbiddenException;
 import com.eventbooking.exception.ResourceNotFoundException;
 import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
@@ -70,7 +71,29 @@ public class BookingService {
 
     @Transactional
     public BookingResponse cancelBooking(Long bookingId, String userEmail) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Booking booking = bookingRepository.findWithDetailsById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+
+        if (!booking.getUser().getEmail().equalsIgnoreCase(userEmail)) {
+            throw new ForbiddenException("Only the booking owner can cancel this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new ConflictException("Booking is already cancelled");
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!booking.getEvent().getDateTime().isAfter(now)) {
+            throw new ConflictException("Cannot cancel a booking after the event has started");
+        }
+
+        Event event = eventRepository.findByIdForUpdate(booking.getEvent().getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Event not found with id: " + booking.getEvent().getId()));
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        event.setSeatsAvailable(event.getSeatsAvailable() + booking.getTickets());
+        return BookingResponse.from(bookingRepository.save(booking));
     }
 
     private int validateTicketCount(BookTicketsRequest request) {
