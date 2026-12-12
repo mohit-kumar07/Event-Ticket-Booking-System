@@ -3,7 +3,6 @@ package com.eventbooking.controller;
 import com.eventbooking.dto.EventRequest;
 import com.eventbooking.dto.EventResponse;
 import com.eventbooking.dto.EventSearchCriteria;
-import com.eventbooking.entity.EventCategory;
 import com.eventbooking.service.EventService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -12,10 +11,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @RestController
@@ -48,36 +43,9 @@ public class EventController {
             @RequestParam(required = false) String dateTo,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice) {
-        EventCategory parsedCategory = (category == null || category.isBlank())
-                ? null
-                : EventCategory.fromValue(category);
-        EventSearchCriteria criteria = new EventSearchCriteria(
-                name,
-                venue,
-                parsedCategory,
-                parseDateBound(dateFrom, false),
-                parseDateBound(dateTo, true),
-                minPrice,
-                maxPrice
-        );
+        EventSearchCriteria criteria = EventSearchCriteria.fromParams(
+                name, venue, category, dateFrom, dateTo, minPrice, maxPrice);
         return ResponseEntity.ok(eventService.searchEvents(criteria));
-    }
-
-    private LocalDateTime parseDateBound(String raw, boolean endOfDay) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        try {
-            return LocalDateTime.parse(trimmed);
-        } catch (DateTimeParseException ignored) {
-            try {
-                LocalDate date = LocalDate.parse(trimmed);
-                return endOfDay ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
-            } catch (DateTimeParseException ex) {
-                throw new IllegalArgumentException("Invalid date format: " + raw + ". Use ISO date or date-time.");
-            }
-        }
     }
 
     @PutMapping("/{id}")
