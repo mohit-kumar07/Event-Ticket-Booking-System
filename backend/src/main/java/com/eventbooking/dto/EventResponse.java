@@ -1,5 +1,6 @@
 package com.eventbooking.dto;
 
+import com.eventbooking.entity.Event;
 import com.eventbooking.entity.EventCategory;
 
 import java.math.BigDecimal;
@@ -18,4 +19,16 @@ public record EventResponse(
         BigDecimal price,
         int seatsAvailable
 ) {
+    public static EventResponse from(Event event) {
+        return new EventResponse(
+                event.getId(),
+                event.getCode(),
+                event.getName(),
+                event.getVenue(),
+                event.getCategory(),
+                event.getDateTime(),
+                event.getPrice(),
+                event.getSeatsAvailable()
+        );
+    }
 }
