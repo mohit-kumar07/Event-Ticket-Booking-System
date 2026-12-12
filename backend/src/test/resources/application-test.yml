@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:eventbooking_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
+app:
+  jwt:
+    secret: dGVzdC1qd3Qtc2VjcmV0LWtleS1mb3ItZXZlbnQtYm9va2luZy1zeXN0ZW0tdGVzdHMtMjU2LWJpdHM=
+    expiration-ms: 3600000
+  admin:
+    name: Test Admin
+    email: admin@test.com
+    password: AdminPassword123!
+  cors:
+    allowed-origins: http://localhost:5173
