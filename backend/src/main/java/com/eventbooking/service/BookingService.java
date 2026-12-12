@@ -42,39 +42,42 @@ public class BookingService {
 
     @Transactional
     public BookingResponse bookTickets(Long eventId, String userEmail, BookTicketsRequest request) {
-        if (request == null || request.tickets() == null || request.tickets() < 1) {
-            throw new IllegalArgumentException("Ticket count must be a whole number >= 1");
-        }
-
-        User user = userRepository.findByEmailIgnoreCase(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userEmail));
+        int tickets = validateTicketCount(request);
+        User user = findUserOrThrow(userEmail);
 
         // Pessimistic write lock guards against concurrent overselling inside the transaction.
         Event event = eventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
 
         LocalDateTime now = LocalDateTime.now(clock);
-        if (!event.getDateTime().isAfter(now)) {
-            throw new ConflictException("Cannot book tickets for a past or already started event");
-        }
-
-        int tickets = request.tickets();
-        if (tickets > event.getSeatsAvailable()) {
-            throw new ConflictException(
-                    "Not enough seats available. Requested: " + tickets + ", available: " + event.getSeatsAvailable());
-        }
+        validateBookable(event, tickets, now);
 
         event.setSeatsAvailable(event.getSeatsAvailable() - tickets);
         BigDecimal totalPrice = event.getPrice().multiply(BigDecimal.valueOf(tickets));
 
-        Booking booking = new Booking(
-                user,
-                event,
-                tickets,
-                totalPrice,
-                now,
-                BookingStatus.CONFIRMED
-        );
+        Booking booking = new Booking(user, event, tickets, totalPrice, now, BookingStatus.CONFIRMED);
         return BookingResponse.from(bookingRepository.save(booking));
+    }
+
+    private int validateTicketCount(BookTicketsRequest request) {
+        if (request == null || request.tickets() == null || request.tickets() < 1) {
+            throw new IllegalArgumentException("Ticket count must be a whole number >= 1");
+        }
+        return request.tickets();
+    }
+
+    private void validateBookable(Event event, int tickets, LocalDateTime now) {
+        if (!event.getDateTime().isAfter(now)) {
+            throw new ConflictException("Cannot book tickets for a past or already started event");
+        }
+        if (tickets > event.getSeatsAvailable()) {
+            throw new ConflictException(
+                    "Not enough seats available. Requested: " + tickets + ", available: " + event.getSeatsAvailable());
+        }
+    }
+
+    private User findUserOrThrow(String userEmail) {
+        return userRepository.findByEmailIgnoreCase(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userEmail));
     }
 }
