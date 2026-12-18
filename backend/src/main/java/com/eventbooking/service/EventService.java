@@ -24,6 +24,8 @@ import java.util.List;
 @Service
 public class EventService {
 
+    public static final int MAX_SEATS_PER_ADD = 5;
+
     private final EventRepository eventRepository;
     private final BookingRepository bookingRepository;
     private final Clock clock;
@@ -96,6 +98,9 @@ public class EventService {
     public EventResponse addSeats(Long id, AddSeatsRequest request) {
         if (request == null || request.seats() == null || request.seats() < 1) {
             throw new IllegalArgumentException("Seats must be a whole number >= 1");
+        }
+        if (request.seats() > MAX_SEATS_PER_ADD) {
+            throw new IllegalArgumentException("Seats to add cannot exceed " + MAX_SEATS_PER_ADD);
         }
         Event event = findEventOrThrow(id);
         event.setSeatsAvailable(event.getSeatsAvailable() + request.seats());

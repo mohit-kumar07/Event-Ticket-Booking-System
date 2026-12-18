@@ -230,7 +230,7 @@ class EventControllerIntegrationTest {
         mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
                         .header("Authorization", "Bearer " + userToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"seats\": 10}"))
+                        .content("{\"seats\": 5}"))
                 .andExpect(status().isForbidden());
 
         // Zero, fractional, or > 5 seats rejected with 400

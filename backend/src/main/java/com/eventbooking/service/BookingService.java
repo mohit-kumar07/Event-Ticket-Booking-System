@@ -26,6 +26,8 @@ import java.util.List;
 @Service
 public class BookingService {
 
+    public static final int MAX_TICKETS_PER_BOOKING = 5;
+
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
@@ -85,6 +87,9 @@ public class BookingService {
     private int validateTicketCount(BookTicketsRequest request) {
         if (request == null || request.tickets() == null || request.tickets() < 1) {
             throw new IllegalArgumentException("Ticket count must be a whole number >= 1");
+        }
+        if (request.tickets() > MAX_TICKETS_PER_BOOKING) {
+            throw new IllegalArgumentException("Ticket count cannot exceed " + MAX_TICKETS_PER_BOOKING);
         }
         return request.tickets();
     }
