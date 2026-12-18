@@ -145,6 +145,33 @@ class BookingControllerIntegrationTest {
     }
 
     @Test
+    void bookTicketsEnforcesMaximumFiveTicketsPerBooking() throws Exception {
+        Event event = eventRepository.save(new Event(
+                "MAX-5", "Arena Show", "Main Arena", EventCategory.CONCERT,
+                LocalDateTime.now().plusDays(5), new BigDecimal("30.00"), 20));
+
+        // 6 tickets -> 400 and seats stay 20
+        mockMvc.perform(post("/api/events/" + event.getId() + "/book")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 6}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(20);
+
+        // 5 tickets -> 201 and seats drop to 15
+        mockMvc.perform(post("/api/events/" + event.getId() + "/book")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tickets\": 5}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tickets").value(5));
+
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getSeatsAvailable()).isEqualTo(15);
+    }
+
+    @Test
     void getMyBookingsReturnsOnlyCurrentUsersBookings() throws Exception {
         String otherUserToken = registerAndGetToken("Bob", "bob@example.com", "password123");
         Event event = eventRepository.save(new Event(

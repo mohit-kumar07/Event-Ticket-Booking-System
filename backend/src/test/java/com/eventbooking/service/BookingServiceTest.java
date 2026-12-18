@@ -92,6 +92,37 @@ class BookingServiceTest {
     }
 
     @Test
+    void bookTicketsAllowsMaximumFiveTickets() {
+        User user = new User("Alice", "alice@example.com", "hash", Role.USER);
+        Event event = new Event(
+                "CONF-1", "Tech Conf", "Hall A", EventCategory.CONFERENCE,
+                LocalDateTime.of(2026, 12, 20, 14, 0), new BigDecimal("50.00"), 10);
+        event.setId(2L);
+
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(user));
+        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(event));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(101L);
+            return b;
+        });
+
+        BookingResponse response = bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(5));
+
+        assertThat(response.tickets()).isEqualTo(5);
+        assertThat(event.getSeatsAvailable()).isEqualTo(5);
+    }
+
+    @Test
+    void bookTicketsRejectsMoreThanFiveTicketsWithoutChangingSeats() {
+        assertThatThrownBy(() -> bookingService.bookTickets(2L, "alice@example.com", new BookTicketsRequest(6)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("5");
+
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
     void bookTicketsRejectsInsufficientSeatsWithoutChangingSeats() {
         User user = new User("Alice", "alice@example.com", "hash", Role.USER);
         Event event = new Event(

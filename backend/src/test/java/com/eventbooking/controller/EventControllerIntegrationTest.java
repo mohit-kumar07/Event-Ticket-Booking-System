@@ -233,7 +233,7 @@ class EventControllerIntegrationTest {
                         .content("{\"seats\": 10}"))
                 .andExpect(status().isForbidden());
 
-        // Zero or fractional seats rejected with 400
+        // Zero, fractional, or > 5 seats rejected with 400
         mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -246,19 +246,25 @@ class EventControllerIntegrationTest {
                         .content("{\"seats\": 2.5}"))
                 .andExpect(status().isBadRequest());
 
-        // Admin adds 50 seats -> 70
         mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"seats\": 50}"))
+                        .content("{\"seats\": 6}"))
+                .andExpect(status().isBadRequest());
+
+        // Admin adds 5 seats -> 25
+        mockMvc.perform(post("/api/events/" + saved.getId() + "/add-seats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 5}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.seatsAvailable").value(70));
+                .andExpect(jsonPath("$.seatsAvailable").value(25));
 
         // Missing event returns 404
         mockMvc.perform(post("/api/events/99999/add-seats")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"seats\": 10}"))
+                        .content("{\"seats\": 5}"))
                 .andExpect(status().isNotFound());
     }
 

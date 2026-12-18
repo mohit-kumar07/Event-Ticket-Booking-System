@@ -245,9 +245,9 @@ class EventServiceTest {
         when(eventRepository.findById(3L)).thenReturn(Optional.of(event));
         when(eventRepository.save(event)).thenReturn(event);
 
-        EventResponse response = eventService.addSeats(3L, new AddSeatsRequest(50));
+        EventResponse response = eventService.addSeats(3L, new AddSeatsRequest(5));
 
-        assertThat(response.seatsAvailable()).isEqualTo(60);
+        assertThat(response.seatsAvailable()).isEqualTo(15);
     }
 
     @Test
@@ -255,5 +255,14 @@ class EventServiceTest {
         assertThatThrownBy(() -> eventService.addSeats(3L, new AddSeatsRequest(0)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("whole number >= 1");
+    }
+
+    @Test
+    void addSeatsRejectsMoreThanFiveSeats() {
+        assertThatThrownBy(() -> eventService.addSeats(3L, new AddSeatsRequest(6)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("5");
+
+        verify(eventRepository, never()).save(any());
     }
 }
