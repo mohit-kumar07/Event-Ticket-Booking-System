@@ -11,6 +11,8 @@ import { formatCurrency, formatEventDate } from "../components/EventCard";
 import { useToast } from "../context/ToastContext";
 import type { EventCategory, EventFormPayload, EventItem } from "../types";
 
+const MAX_SEATS_TO_ADD = 5;
+
 interface EventFormState {
   code: string;
   name: string;
@@ -48,7 +50,7 @@ export function AdminPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [seatsTarget, setSeatsTarget] = useState<EventItem | null>(null);
-  const [seatsToAdd, setSeatsToAdd] = useState("25");
+  const [seatsToAdd, setSeatsToAdd] = useState("5");
   const [addingSeats, setAddingSeats] = useState(false);
 
   const loadAllEvents = useCallback(async () => {
@@ -137,8 +139,8 @@ export function AdminPage() {
     if (!seatsTarget) return;
 
     const count = Number(seatsToAdd);
-    if (!Number.isInteger(count) || count < 1) {
-      showToast("Seats must be a whole number >= 1", "error");
+    if (!Number.isInteger(count) || count < 1 || count > MAX_SEATS_TO_ADD) {
+      showToast(`Seats must be a whole number between 1 and ${MAX_SEATS_TO_ADD}`, "error");
       return;
     }
 
@@ -370,7 +372,7 @@ export function AdminPage() {
                         type="button"
                         onClick={() => {
                           setSeatsTarget(event);
-                          setSeatsToAdd("25");
+                          setSeatsToAdd("5");
                         }}
                         className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold"
                       >
@@ -408,6 +410,7 @@ export function AdminPage() {
         >
           <form
             onSubmit={handleAddSeatsSubmit}
+            noValidate
             className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4"
           >
             <h2 id="add-seats-title" className="text-lg font-bold text-slate-900">
@@ -415,12 +418,13 @@ export function AdminPage() {
             </h2>
             <div>
               <label htmlFor="seats-increment" className="block text-sm font-medium text-slate-700 mb-1">
-                Additional seats
+                Additional seats (max {MAX_SEATS_TO_ADD})
               </label>
               <input
                 id="seats-increment"
                 type="number"
                 min={1}
+                max={MAX_SEATS_TO_ADD}
                 step={1}
                 required
                 value={seatsToAdd}

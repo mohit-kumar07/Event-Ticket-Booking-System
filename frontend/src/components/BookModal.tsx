@@ -4,6 +4,8 @@ import { ApiError } from "../api/client";
 import type { EventItem } from "../types";
 import { formatCurrency, formatEventDate } from "./EventCard";
 
+const MAX_TICKETS_PER_BOOKING = 5;
+
 interface BookModalProps {
   event: EventItem;
   onClose: () => void;
@@ -15,18 +17,19 @@ export function BookModal({ event, onClose, onBooked }: BookModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const maxAllowed = Math.min(MAX_TICKETS_PER_BOOKING, event.seatsAvailable);
   const parsedTickets = Number(tickets);
   const isValidCount =
     Number.isInteger(parsedTickets) &&
     parsedTickets >= 1 &&
-    parsedTickets <= event.seatsAvailable;
+    parsedTickets <= maxAllowed;
 
   const estimatedTotal = isValidCount ? parsedTickets * event.price : 0;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!isValidCount) {
-      setError(`Choose a whole number between 1 and ${event.seatsAvailable}.`);
+      setError(`Choose a whole number between 1 and ${maxAllowed}.`);
       return;
     }
 
@@ -70,16 +73,16 @@ export function BookModal({ event, onClose, onBooked }: BookModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="ticket-count" className="block text-sm font-medium text-slate-700 mb-1">
-              Number of tickets (max {event.seatsAvailable})
+              Number of tickets (max {maxAllowed})
             </label>
             <input
               id="ticket-count"
               type="number"
               min={1}
-              max={event.seatsAvailable}
+              max={maxAllowed}
               step={1}
               value={tickets}
               onChange={(e) => setTickets(e.target.value)}
