@@ -8,7 +8,7 @@ A full-stack Event Ticket Booking System built using strict **Red -> Green -> Re
 - **Event Catalog & Dynamic Search**: Upcoming event listing and multi-criteria filtering (name, venue, category, date range, price range) powered by JPA Specifications.
 - **Transactional Ticket Booking & Cancellation**:
   - Enforces unique event codes on creation and update.
-  - Enforces whole-number ticket counts (`>= 1` and `<= seatsAvailable`) and `add-seats` counts (`>= 1`).
+  - Enforces whole-number ticket counts (`1` to `5`, and `<= seatsAvailable`) and `add-seats` counts (`1` to `5`).
   - Blocks bookings for past or already-started events using an injectable `java.time.Clock` bean.
   - Uses pessimistic row locking (`PESSIMISTIC_WRITE`) inside `@Transactional` methods to prevent overselling.
   - Captures `totalPrice` (`unitPrice × tickets`) at booking time.
@@ -38,8 +38,8 @@ A full-stack Event Ticket Booking System built using strict **Red -> Green -> Re
 | Events | `POST /api/events` | `ADMIN` | Create event (rejects duplicate `code` with `409`) |
 | Events | `PUT /api/events/{id}` | `ADMIN` | Update event (rejects duplicate `code` with `409`) |
 | Events | `DELETE /api/events/{id}` | `ADMIN` | Delete event (`409` if bookings exist) |
-| Events | `POST /api/events/{id}/add-seats` | `ADMIN` | Add whole number `seats >= 1` |
-| Bookings | `POST /api/events/{id}/book` | Authenticated | Book `tickets >= 1` atomically (`201`) |
+| Events | `POST /api/events/{id}/add-seats` | `ADMIN` | Add whole number `1 <= seats <= 5` |
+| Bookings | `POST /api/events/{id}/book` | Authenticated | Book `1 <= tickets <= 5` atomically (`201`) |
 | Bookings | `GET /api/bookings/me` | Authenticated | List logged-in user's bookings |
 | Bookings | `POST /api/bookings/{id}/cancel` | Owner | Cancel booking before event starts and restore seats |
 
@@ -122,41 +122,42 @@ npm run build
 ## Test Report
 
 ### Backend (`mvn verify` — JUnit 5, Mockito, MockMvc, Spring Boot Test)
-All **44 backend tests** passed (`0` failures, `0` errors, `0` skipped):
+All **48 backend tests** passed (`0` failures, `0` errors, `0` skipped):
 
 | Test Suite | Type | Tests | Failures | Errors | Time |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| `EventBookingApplicationTests` | Context / Clock Bean | 1 | 0 | 0 | 2.248s |
-| `JwtServiceTest` | Unit (`Clock` fixed) | 2 | 0 | 0 | 0.036s |
-| `AuthServiceTest` | Unit (Mockito) | 5 | 0 | 0 | 0.574s |
-| `EventServiceTest` | Unit (Mockito) | 10 | 0 | 0 | 0.103s |
-| `BookingServiceTest` | Unit (Mockito) | 10 | 0 | 0 | 1.831s |
-| `AuthControllerIntegrationTest` | Integration (MockMvc) | 5 | 0 | 0 | 1.070s |
-| `EventControllerIntegrationTest` | Integration (MockMvc) | 7 | 0 | 0 | 2.950s |
-| `BookingControllerIntegrationTest` | Integration (MockMvc) | 4 | 0 | 0 | 31.200s |
-| **Total** | | **44** | **0** | **0** | |
+| `EventBookingApplicationTests` | Context / Clock Bean | 1 | 0 | 0 | 1.656s |
+| `JwtServiceTest` | Unit (`Clock` fixed) | 2 | 0 | 0 | 0.018s |
+| `AuthServiceTest` | Unit (Mockito) | 5 | 0 | 0 | 0.380s |
+| `EventServiceTest` | Unit (Mockito) | 11 | 0 | 0 | 0.068s |
+| `BookingServiceTest` | Unit (Mockito) | 12 | 0 | 0 | 1.742s |
+| `AuthControllerIntegrationTest` | Integration (MockMvc) | 5 | 0 | 0 | 0.551s |
+| `EventControllerIntegrationTest` | Integration (MockMvc) | 7 | 0 | 0 | 1.912s |
+| `BookingControllerIntegrationTest` | Integration (MockMvc) | 5 | 0 | 0 | 24.556s |
+| **Total** | | **48** | **0** | **0** | |
 
 ### JaCoCo Code Coverage (`backend/target/site/jacoco/index.html`)
 
 | Package | Instructions | Branches | Lines |
 | :--- | ---: | ---: | ---: |
-| `com.eventbooking.controller` | 107 / 107 (100.0%) | — (100.0%) | 23 / 23 (100.0%) |
-| `com.eventbooking.exception` | 125 / 125 (100.0%) | 6 / 6 (100.0%) | 34 / 34 (100.0%) |
-| `com.eventbooking.repository` | 130 / 130 (100.0%) | 17 / 18 (94.4%) | 19 / 19 (100.0%) |
-| `com.eventbooking.service` | 554 / 560 (98.9%) | 28 / 32 (87.5%) | 122 / 122 (100.0%) |
-| `com.eventbooking.dto` | 310 / 322 (96.3%) | 9 / 12 (75.0%) | 49 / 52 (94.2%) |
-| `com.eventbooking.security` | 390 / 430 (90.7%) | 13 / 22 (59.1%) | 109 / 122 (89.3%) |
-| `com.eventbooking.config` | 53 / 53 (100.0%) | 1 / 2 (50.0%) | 16 / 16 (100.0%) |
-| `com.eventbooking.entity` | 260 / 305 (85.2%) | 5 / 9 (55.6%) | 88 / 109 (80.7%) |
+| `com.eventbooking.controller` | 107 / 107 (100.0%) | — (100.0%) | 24 / 24 (100.0%) |
+| `com.eventbooking.exception` | 120 / 125 (96.0%) | 6 / 6 (100.0%) | 34 / 35 (97.1%) |
+| `com.eventbooking.repository` | 130 / 130 (100.0%) | 17 / 18 (94.4%) | 20 / 20 (100.0%) |
+| `com.eventbooking.service` | 577 / 583 (99.0%) | 32 / 36 (88.9%) | 129 / 129 (100.0%) |
+| `com.eventbooking.dto` | 310 / 322 (96.3%) | 9 / 12 (75.0%) | 54 / 58 (93.1%) |
+| `com.eventbooking.security` | 386 / 426 (90.6%) | 13 / 22 (59.1%) | 114 / 126 (90.5%) |
+| `com.eventbooking.config` | 53 / 53 (100.0%) | 1 / 2 (50.0%) | 18 / 18 (100.0%) |
+| `com.eventbooking.entity` | 292 / 337 (86.6%) | 5 / 9 (55.6%) | 88 / 109 (80.7%) |
 | `com.eventbooking` | 3 / 8 (37.5%) | — (100.0%) | 1 / 3 (33.3%) |
-| **Total** | **1932 / 2040 (94.7%)** | **79 / 101 (78.2%)** | **461 / 500 (92.2%)** |
+| **Total** | **1978 / 2091 (94.6%)** | **83 / 105 (79.0%)** | **482 / 522 (92.3%)** |
 
 ### Frontend (`npm test` & `npm run build` — Vitest + React Testing Library)
-All **4 test files (8 tests)** passed, and TypeScript (`tsc -b`) + Vite production build succeeded:
+All **5 test files (11 tests)** passed, and TypeScript (`tsc -b`) + Vite production build succeeded:
 - `src/test/EventCard.test.tsx`: 3 passed (enabled Book state, Sold Out disabled state, Already Started disabled state)
+- `src/test/BookModal.test.tsx`: 3 passed (max 5 cap, available seats cap when < 5, booking 5 tickets)
 - `src/test/MyBookingsPage.test.tsx`: 1 passed (Cancel button visibility restricted to upcoming confirmed bookings, cancellation flow)
 - `src/test/DashboardAndAuth.test.tsx`: 3 passed (unauthenticated redirect, role-based Admin nav visibility, search + booking flow)
-- `src/test/AdminPage.test.tsx`: 1 passed (admin event listing, seat addition, event creation)
+- `src/test/AdminPage.test.tsx`: 1 passed (admin event listing, max 5 seat addition validation, event creation)
 
 ## My AI Usage
 
