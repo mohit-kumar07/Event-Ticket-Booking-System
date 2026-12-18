@@ -9,7 +9,7 @@ import type { EventItem } from "../types";
 const futureIso = "2026-12-25T19:30:00";
 
 describe("AdminPage", () => {
-  it("lists events, creates an event, and adds seats", async () => {
+  it("lists events, creates an event, and adds up to 5 seats", async () => {
     const user = userEvent.setup();
     localStorage.setItem("eventpass_jwt", "admin-jwt");
 
@@ -46,7 +46,7 @@ describe("AdminPage", () => {
         return new Response(JSON.stringify(created), { status: 201 });
       }
       if (url === "/api/events/1/add-seats" && init?.method === "POST") {
-        const updated = { ...currentEvents[0], seatsAvailable: 65 };
+        const updated = { ...currentEvents[0], seatsAvailable: 45 };
         currentEvents = [updated, ...currentEvents.slice(1)];
         return new Response(JSON.stringify(updated), { status: 200 });
       }
@@ -63,9 +63,23 @@ describe("AdminPage", () => {
 
     expect(await screen.findByText("Winter Gala")).toBeInTheDocument();
 
-    // Add seats to existing event
+    // Reject adding > 5 seats
     await user.click(screen.getByRole("button", { name: "Add Seats" }));
+    const seatsInput = screen.getByLabelText("Additional seats (max 5)");
+    expect(seatsInput).toHaveAttribute("max", "5");
+    await user.clear(seatsInput);
+    await user.type(seatsInput, "6");
     const seatsDialogSubmit = screen.getAllByRole("button", { name: "Add Seats" }).at(-1)!;
+    await user.click(seatsDialogSubmit);
+
+    expect(
+      await screen.findByText("Seats must be a whole number between 1 and 5")
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/events/1/add-seats", expect.anything());
+
+    // Add 5 seats to existing event
+    await user.clear(seatsInput);
+    await user.type(seatsInput, "5");
     await user.click(seatsDialogSubmit);
 
     await waitFor(() => {
@@ -73,11 +87,11 @@ describe("AdminPage", () => {
         "/api/events/1/add-seats",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ seats: 25 }),
+          body: JSON.stringify({ seats: 5 }),
         })
       );
     });
-    expect(await screen.findByText("65")).toBeInTheDocument();
+    expect(await screen.findByText("45")).toBeInTheDocument();
 
     // Create a new event
     await user.click(screen.getByRole("button", { name: "+ Add Event" }));
